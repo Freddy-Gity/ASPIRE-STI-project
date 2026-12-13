@@ -1,0 +1,450 @@
+[
+ [
+  1,
+  {
+   "select": "titre",
+   "from": "livre"
+  },
+  true,
+  "solution idéale"
+ ],
+ [
+  1,
+  {
+   "select": "TITRE",
+   "from": "LIVRE"
+  },
+  true,
+  "majuscules"
+ ],
+ [
+  1,
+  {
+   "select": "titre",
+   "from": "livre;"
+  },
+  true,
+  "point-virgule final"
+ ],
+ [
+  1,
+  {
+   "select": "SELECT titre",
+   "from": "FROM livre"
+  },
+  true,
+  "mots-clés retapés"
+ ],
+ [
+  1,
+  {
+   "select": "titre",
+   "from": "livre",
+   "order": "xyz"
+  },
+  false,
+  "ORDER BY attribut inexistant"
+ ],
+ [
+  2,
+  {
+   "select": "titre, prix",
+   "from": "livre",
+   "where": "10000 < prix"
+  },
+  true,
+  "condition inversée"
+ ],
+ [
+  2,
+  {
+   "select": "titre, prix",
+   "from": "livre",
+   "where": "prix>10000"
+  },
+  true,
+  "sans espaces"
+ ],
+ [
+  2,
+  {
+   "select": "titre, prix",
+   "from": "livre",
+   "where": "prix > '10000'"
+  },
+  false,
+  "nombre entre apostrophes"
+ ],
+ [
+  3,
+  {
+   "select": "titre, annee",
+   "from": "livre",
+   "where": "annee > 1999",
+   "order": "annee"
+  },
+  true,
+  "2e solution, ASC implicite"
+ ],
+ [
+  3,
+  {
+   "select": "titre, annee",
+   "from": "livre",
+   "where": "annee >= 2000",
+   "order": "annee DESC"
+  },
+  false,
+  "sens du tri"
+ ],
+ [
+  4,
+  {
+   "select": "nom",
+   "from": "adherent",
+   "where": "ville = 'douala'",
+   "order": "nom"
+  },
+  true,
+  "casse de la valeur"
+ ],
+ [
+  4,
+  {
+   "select": "nom",
+   "from": "adherent",
+   "where": "ville = Douala",
+   "order": "nom"
+  },
+  false,
+  "apostrophes oubliées"
+ ],
+ [
+  4,
+  {
+   "select": "nom",
+   "from": "adherent",
+   "where": "ville = 'Douala AND Yaoundé'",
+   "order": "nom"
+  },
+  false,
+  "AND dans une chaîne"
+ ],
+ [
+  4,
+  {
+   "select": "nom",
+   "from": "adherent",
+   "where": "ville = 'Douala' OR ville = 'Yaoundé'",
+   "order": "nom"
+  },
+  false,
+  "OR (désormais analysé)"
+ ],
+ [
+  5,
+  {
+   "select": "titre, nom",
+   "from": "livre, auteur",
+   "where": "auteur.id_auteur = livre.id_auteur"
+  },
+  true,
+  "jointure inversée"
+ ],
+ [
+  5,
+  {
+   "select": "l.titre, a.nom",
+   "from": "livre l, auteur AS a",
+   "where": "l.id_auteur = a.id_auteur"
+  },
+  true,
+  "alias de tables"
+ ],
+ [
+  5,
+  {
+   "select": "titre, nom",
+   "from": "livre, auteur"
+  },
+  false,
+  "jointure oubliée"
+ ],
+ [
+  5,
+  {
+   "select": "titre, nom",
+   "from": "livre, auteur",
+   "where": "id_auteur = id_auteur"
+  },
+  false,
+  "jointure ambiguë"
+ ],
+ [
+  6,
+  {
+   "select": "titre",
+   "from": "livre",
+   "where": "pays = 'Cameroun'"
+  },
+  false,
+  "scénario démo étape 2"
+ ],
+ [
+  6,
+  {
+   "select": "titre",
+   "from": "livre, auteur",
+   "where": "livre.id_auteur = auteur.id_auteur AND pays = 'Cameroun'"
+  },
+  true,
+  "scénario démo étape 4"
+ ],
+ [
+  6,
+  {
+   "select": "titre",
+   "from": "livre, auteur",
+   "where": "pays = 'Cameroun' and auteur.id_auteur = livre.id_auteur"
+  },
+  true,
+  "ordre des conditions, and minuscule"
+ ],
+ [
+  1,
+  {
+   "select": "<img src=x onerror=alert(1)>",
+   "from": "livre"
+  },
+  false,
+  "saisie HTML (désormais analysé)"
+ ],
+ [
+  7,
+  {
+   "select": "nom, pays",
+   "from": "auteur"
+  },
+  true,
+  "P7 idéale"
+ ],
+ [
+  7,
+  {
+   "select": "*",
+   "from": "auteur"
+  },
+  false,
+  "SELECT *"
+ ],
+ [
+  8,
+  {
+   "select": "id_livre, date_emprunt",
+   "from": "emprunt",
+   "where": "date_emprunt >= '2026-01-01'",
+   "order": "date_emprunt DESC"
+  },
+  true,
+  "P8 idéale"
+ ],
+ [
+  8,
+  {
+   "select": "id_livre, date_emprunt",
+   "from": "emprunt",
+   "where": "date_emprunt >= 2026-01-01",
+   "order": "date_emprunt DESC"
+  },
+  false,
+  "date sans apostrophes"
+ ],
+ [
+  8,
+  {
+   "select": "id_livre, date_emprunt",
+   "from": "emprunt",
+   "where": "date_emprunt >= '2026-01-01'",
+   "order": "date_emprunt"
+  },
+  false,
+  "tri croissant au lieu de DESC"
+ ],
+ [
+  9,
+  {
+   "select": "titre, annee",
+   "from": "livre",
+   "where": "annee >= 1990 AND annee <= 2010",
+   "order": "prix DESC"
+  },
+  true,
+  "P9 idéale"
+ ],
+ [
+  9,
+  {
+   "select": "titre, annee",
+   "from": "livre",
+   "where": "annee BETWEEN 1990 AND 2010",
+   "order": "prix DESC"
+  },
+  true,
+  "BETWEEN"
+ ],
+ [
+  9,
+  {
+   "select": "titre, annee",
+   "from": "livre",
+   "where": "annee <= 2010 AND 1990 <= annee",
+   "order": "prix DESC"
+  },
+  true,
+  "bornes inversées"
+ ],
+ [
+  9,
+  {
+   "select": "titre, annee",
+   "from": "livre",
+   "where": "annee >= 1990",
+   "order": "prix DESC"
+  },
+  false,
+  "une seule borne"
+ ],
+ [
+  9,
+  {
+   "select": "titre, annee",
+   "from": "livre",
+   "where": "annee >= 1990 AND annee < 2010",
+   "order": "prix DESC"
+  },
+  false,
+  "borne stricte"
+ ],
+ [
+  9,
+  {
+   "select": "titre, annee",
+   "from": "livre",
+   "where": "annee >= 1990 AND annee <= 2010",
+   "order": "annee DESC"
+  },
+  false,
+  "mauvais attribut de tri"
+ ],
+ [
+  10,
+  {
+   "select": "titre",
+   "from": "livre, emprunt, adherent",
+   "where": "livre.id_livre = emprunt.id_livre AND emprunt.id_adherent = adherent.id_adherent AND ville = 'Bafoussam'"
+  },
+  true,
+  "P10 idéale"
+ ],
+ [
+  10,
+  {
+   "select": "l.titre",
+   "from": "adherent a, emprunt e, livre l",
+   "where": "a.ville = 'Bafoussam' AND e.id_adherent = a.id_adherent AND l.id_livre = e.id_livre"
+  },
+  true,
+  "P10 alias + ordre"
+ ],
+ [
+  10,
+  {
+   "select": "titre",
+   "from": "livre, emprunt, adherent",
+   "where": "livre.id_livre = emprunt.id_livre AND ville = 'Bafoussam'"
+  },
+  false,
+  "une jointure manquante"
+ ],
+ [
+  10,
+  {
+   "select": "titre",
+   "from": "livre, adherent",
+   "where": "ville = 'Bafoussam'"
+  },
+  false,
+  "table emprunt oubliée"
+ ],
+ [
+  11,
+  {
+   "select": "nom, titre",
+   "from": "livre, auteur",
+   "where": "livre.id_auteur = auteur.id_auteur AND annee >= 2016",
+   "order": "nom"
+  },
+  true,
+  "P11 2e solution"
+ ],
+ [
+  11,
+  {
+   "select": "nom, titre",
+   "from": "livre, auteur",
+   "where": "livre.id_auteur = auteur.id_auteur AND annee > 2015"
+  },
+  false,
+  "tri oublié"
+ ],
+ [
+  12,
+  {
+   "select": "titre, prix",
+   "from": "livre",
+   "where": "prix < 5000",
+   "order": "prix"
+  },
+  true,
+  "P12 idéale"
+ ],
+ [
+  12,
+  {
+   "select": "titre, prix",
+   "from": "livre",
+   "where": "prix < 5 000",
+   "order": "prix"
+  },
+  false,
+  "espace dans le nombre"
+ ],
+ [
+  4,
+  {
+   "select": "nom",
+   "from": "adherent",
+   "where": "ville LIKE 'D%'",
+   "order": "nom"
+  },
+  false,
+  "LIKE (désormais analysé)"
+ ],
+ [
+  5,
+  {
+   "select": "titre, nom",
+   "from": "livre JOIN auteur ON livre.id_auteur = auteur.id_auteur"
+  },
+  true,
+  "JOIN (désormais analysé)"
+ ],
+ [
+  1,
+  {
+   "select": "titre FROM livre"
+  },
+  "unsupported",
+  "requête entière dans une case"
+ ]
+]

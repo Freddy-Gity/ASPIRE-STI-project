@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASPIRE-Lite — Tuteur SQL à contraintes</title>
+<meta name="claude:search" content="Prototype de système tuteur intelligent à base de contraintes, inspiré d'ASPIRE, pour apprendre les requêtes SQL SELECT. L'étudiant écrit une requête clause par clause et reçoit un feedback gradué sur six niveaux, avec un modèle de l'étudiant par notion. Un espace auteur montre l'ontologie, les problèmes et les contraintes générées, un espace enseignant les contraintes les plus violées.">
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --ink: #1d2433; --muted: #5d6b82; --line: #dfe3ea;
+    --accent: #2457c5; --accent-soft: #e8efff; --ok: #1f8a4c; --ok-soft: #e6f6ec;
+    --bad: #c0392b; --bad-soft: #fdecea; --warn: #b26a00; --warn-soft: #fff4e0;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; background: var(--bg); color: var(--ink); font-size: 15px; }
+  header { background: #142a5c; color: #fff; padding: 14px 24px; display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+  header h1 { font-size: 19px; margin: 0; font-weight: 650; }
+  header .sub { font-size: 13px; opacity: .8; }
+  nav { margin-left: auto; display: flex; gap: 6px; }
+  nav button { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.35); border-radius: 6px; padding: 7px 14px; cursor: pointer; font-size: 14px; }
+  nav button.active { background: #fff; color: #142a5c; border-color: #fff; font-weight: 600; }
+  main { max-width: 1180px; margin: 0 auto; padding: 20px; }
+  .grid { display: grid; grid-template-columns: 1fr 330px; gap: 18px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin-bottom: 18px; }
+  .card h2 { font-size: 16px; margin: 0 0 12px; }
+  .card h3 { font-size: 14px; margin: 16px 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+  .problem-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .badge { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .statement { font-size: 16px; line-height: 1.5; margin: 6px 0 14px; }
+  .schema { font-family: Consolas, "DejaVu Sans Mono", monospace; font-size: 13px; background: #f3f5f9; border-radius: 6px; padding: 10px 12px; line-height: 1.6; }
+  .schema b { color: var(--accent); }
+  .clause { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .clause label { font-family: Consolas, "DejaVu Sans Mono", monospace; font-weight: 700; text-align: right; color: #142a5c; }
+  .clause input { font-family: Consolas, "DejaVu Sans Mono", monospace; font-size: 15px; padding: 9px 10px; border: 1.5px solid var(--line); border-radius: 6px; width: 100%; }
+  .clause input.err { border-color: var(--bad); background: var(--bad-soft); }
+  .clause input.good { border-color: var(--ok); }
+  .actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
+  select, .btn { font-size: 14px; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--line); background: #fff; }
+  .btn { cursor: pointer; }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  .btn.ghost { background: transparent; }
+  .feedback { margin-top: 16px; border-radius: 8px; padding: 14px 16px; line-height: 1.5; display: none; }
+  .feedback.show { display: block; }
+  .feedback.ok { background: var(--ok-soft); border: 1px solid #b8e2c8; }
+  .feedback.bad { background: var(--bad-soft); border: 1px solid #f3c2bc; }
+  .feedback.info { background: var(--warn-soft); border: 1px solid #f1d6a6; }
+  .feedback .lvl { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 4px; }
+  .feedback ul { margin: 6px 0 0; padding-left: 20px; }
+  .feedback code, .mono { font-family: Consolas, "DejaVu Sans Mono", monospace; }
+  .bar { height: 9px; background: #edf0f5; border-radius: 5px; overflow: hidden; }
+  .bar > span { display: block; height: 100%; background: var(--accent); }
+  .concept-row { display: grid; grid-template-columns: 90px 1fr 42px; gap: 8px; align-items: center; font-size: 13px; margin-bottom: 7px; }
+  .concept-row .pct { text-align: right; color: var(--muted); }
+  .plist { list-style: none; padding: 0; margin: 0; }
+  .plist li { display: flex; justify-content: space-between; padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 14px; }
+  .plist li:hover { background: #f1f4fa; }
+  .plist li.current { background: var(--accent-soft); font-weight: 600; }
+  .plist .st { font-size: 12px; color: var(--muted); }
+  .plist .st.done { color: var(--ok); font-weight: 600; }
+  table.data { border-collapse: collapse; width: 100%; font-size: 13px; }
+  table.data th, table.data td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+  table.data th { background: #f3f5f9; font-weight: 600; }
+  .tag { font-size: 11px; padding: 1px 7px; border-radius: 9px; font-weight: 600; white-space: nowrap; }
+  .tag.syn { background: #e9f0ff; color: #2457c5; }
+  .tag.sem { background: #f3e8ff; color: #7a2fb8; }
+  .tag.gen { background: var(--ok-soft); color: var(--ok); }
+  .tag.hand { background: #f1f1f1; color: #555; }
+  .tree { font-family: Consolas, "DejaVu Sans Mono", monospace; font-size: 13px; line-height: 1.7; white-space: pre; background: #f3f5f9; border-radius: 6px; padding: 12px; overflow-x: auto; }
+  .hidden { display: none; }
+  .small { font-size: 13px; color: var(--muted); }
+  .result-table { margin-top: 10px; }
+  .kpi { display: flex; gap: 14px; flex-wrap: wrap; }
+  .kpi div { background: #f3f5f9; border-radius: 8px; padding: 10px 14px; min-width: 140px; }
+  .kpi b { display: block; font-size: 22px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>ASPIRE-Lite</h1>
+    <div class="sub">Tuteur intelligent à contraintes pour apprendre les requêtes SQL</div>
+  </div>
+  <nav>
+    <button id="tab-tutor" class="active" onclick="showTab('tutor')">Espace étudiant</button>
+    <button id="tab-author" onclick="showTab('author')">Espace auteur</button>
+    <button id="tab-teacher" onclick="showTab('teacher')">Espace enseignant</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ============ ESPACE ÉTUDIANT (≈ ASPIRE-Tutor) ============ -->
+  <section id="view-tutor">
+    <div class="grid">
+      <div>
+        <div class="card">
+          <div class="problem-head">
+            <h2 id="p-title">Problème</h2>
+            <span class="badge" id="p-level">Niveau 1</span>
+          </div>
+          <div class="statement" id="p-text"></div>
+          <div class="schema" id="schema-box"></div>
+        </div>
+
+        <div class="card">
+          <h2>Votre requête</h2>
+          <div class="clause"><label for="in-select">SELECT</label><input id="in-select" autocomplete="off" placeholder="ex. titre, prix"></div>
+          <div class="clause"><label for="in-from">FROM</label><input id="in-from" autocomplete="off" placeholder="ex. livre"></div>
+          <div class="clause"><label for="in-where">WHERE</label><input id="in-where" autocomplete="off" placeholder="ex. prix > 10000 AND annee >= 2000 (facultatif)"></div>
+          <div class="clause"><label for="in-order">ORDER BY</label><input id="in-order" autocomplete="off" placeholder="ex. annee DESC (facultatif)"></div>
+          <div class="actions">
+            <label class="small" for="fb-level">Niveau d'aide :</label>
+            <select id="fb-level">
+              <option value="auto">Automatique (augmente à chaque essai)</option>
+              <option value="1">1. Vérification rapide</option>
+              <option value="2">2. Signal d'erreur</option>
+              <option value="3">3. Indice</option>
+              <option value="4">4. Indice détaillé</option>
+              <option value="5">5. Toutes les erreurs</option>
+              <option value="6">6. Solution complète</option>
+            </select>
+            <button class="btn primary" onclick="submitAnswer()">Soumettre</button>
+            <button class="btn ghost" onclick="clearInputs()">Effacer</button>
+          </div>
+          <div id="feedback" class="feedback"></div>
+        </div>
+      </div>
+
+      <aside>
+        <div class="card">
+          <h2>Choisir un problème</h2>
+          <div class="actions" style="margin-top:0;margin-bottom:10px">
+            <button class="btn" onclick="nextProblem()">Problème suivant</button>
+            <button class="btn" onclick="systemChoice()">Choix du système</button>
+          </div>
+          <div class="small" id="choice-why" style="margin-bottom:8px"></div>
+          <ul class="plist" id="problem-list"></ul>
+        </div>
+        <div class="card">
+          <h2>Ce que le tuteur sait de vous</h2>
+          <div class="small" style="margin-bottom:10px">Modèle de l'étudiant : part des contraintes respectées, par notion.</div>
+          <div id="student-model"></div>
+          <div class="actions"><button class="btn ghost" onclick="resetModel()">Remettre à zéro</button></div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ============ ESPACE AUTEUR (≈ ASPIRE-Author) ============ -->
+  <section id="view-author" class="hidden">
+    <div class="card">
+      <h2>1. Ontologie du domaine « requêtes SQL »</h2>
+      <p class="small">L'ontologie décrit les notions du domaine, leurs propriétés et leurs liens. C'est à partir d'elle que les contraintes syntaxiques sont générées automatiquement, comme dans ASPIRE.</p>
+      <div class="tree" id="onto-tree"></div>
+    </div>
+    <div class="card">
+      <h2>2. Structure d'une solution</h2>
+      <table class="data" id="struct-table"></table>
+    </div>
+    <div class="card">
+      <h2>3. Problèmes et solutions idéales</h2>
+      <table class="data" id="problems-table"></table>
+    </div>
+    <div class="card">
+      <h2>4. Contraintes</h2>
+      <div class="actions" style="margin-top:0;margin-bottom:12px">
+        <button class="btn primary" onclick="regenerate()">Générer les contraintes syntaxiques depuis l'ontologie</button>
+        <span class="small" id="gen-msg"></span>
+      </div>
+      <table class="data" id="constraints-table"></table>
+    </div>
+  </section>
+
+  <!-- ============ ESPACE ENSEIGNANT ============ -->
+  <section id="view-teacher" class="hidden">
+    <div class="card">
+      <h2>Suivi de la classe (données de ce navigateur)</h2>
+      <div class="kpi" id="kpis"></div>
+    </div>
+    <div class="card">
+      <h2>Contraintes les plus souvent violées</h2>
+      <p class="small">Elles montrent les notions qui posent problème : c'est là que l'enseignant peut revenir en cours.</p>
+      <table class="data" id="viol-table"></table>
+    </div>
+  </section>
+</main>
+
+<script id="engine">
+/* =====================================================================
+   ASPIRE-Lite — moteur d'un tuteur à contraintes (Constraint-Based Modelling)
+   Reprend l'architecture d'ASPIRE (Mitrovic et al., 2009) :
+   ontologie -> structure de solution -> problèmes -> contraintes
+   puis diagnostic -> modèle étudiant -> module pédagogique (feedback, choix).
+   ===================================================================== */
+
+// ---------- Schéma de la base d'exemple (« Bibliothèque ») ----------
+const SCHEMA = {
+  livre:    { id_livre: "nombre", titre: "texte", annee: "nombre", prix: "nombre", id_auteur: "nombre" },
+  auteur:   { id_auteur: "nombre", nom: "texte", pays: "texte" },
+  adherent: { id_adherent: "nombre", nom: "texte", ville: "texte" },
+  emprunt:  { id_emprunt: "nombre", id_livre: "nombre", id_adherent: "nombre", date_emprunt: "texte" }
+};
+
+// ---------- Ontologie (étape 2 d'ASPIRE) ----------
+// Chaque concept a des propriétés. Le "genre" d'une propriété dit quel type
+// de contrainte le générateur doit produire.
+const ONTOLOGY = {
+  concepts: {
+    "Requête":   { parent: null, abstrait: true },
+    "Table":     { parent: "Élément", proprietes: { nom: { genre: "reference", vers: "schema.tables" } } },
+    "Attribut":  { parent: "Élément", proprietes: {
+                    nom:   { genre: "reference", vers: "schema.attributs" },
+                    table: { genre: "relation", vers: "FROM", sens: "appartient à une table du FROM" },
+                    unicite: { genre: "non-ambigu" } } },
+    "Condition": { parent: "Élément", proprietes: {
+                    forme:     { genre: "obligatoire", parties: ["attribut", "opérateur", "valeur"] },
+                    operateur: { genre: "enumeration", valeurs: ["=", "<>", "<", ">", "<=", ">="] },
+                    valeur:    { genre: "type-compatible", avec: "attribut" } } },
+    "Tri":       { parent: "Élément", proprietes: {
+                    sens:     { genre: "enumeration", valeurs: ["ASC", "DESC"] },
+                    attribut: { genre: "reference", vers: "schema.attributs" },
+                    table:    { genre: "relation", vers: "FROM", sens: "porte sur un attribut d'une table du FROM" } } },
+    "Jointure":  { parent: "Condition", proprietes: {} },
+    "Élément":   { parent: null, abstrait: true }
+  },
+  // Structure de la solution (étape 3) : composant -> concept + cardinalité
+  structure: [
+    { composant: "SELECT",   concept: "Attribut",  min: 1, max: "n" },
+    { composant: "FROM",     concept: "Table",     min: 1, max: "n" },
+    { composant: "WHERE",    concept: "Condition", min: 0, max: "n" },
+    { composant: "ORDER BY", concept: "Tri",       min: 0, max: "n" }
+  ]
+};
+
+// ---------- Problèmes et solutions idéales (étape 5) ----------
+// Plusieurs solutions correctes possibles par problème.
+const PROBLEMS = [
+  { id: 1, niveau: 1, titre: "Tous les titres",
+    texte: "Affichez le titre de tous les livres de la bibliothèque.",
+    solutions: [ { select: "titre", from: "livre", where: "", order: "" } ] },
+  { id: 2, niveau: 1, titre: "Les livres chers",
+    texte: "Affichez le titre et le prix des livres qui coûtent plus de 10 000 FCFA.",
+    solutions: [ { select: "titre, prix", from: "livre", where: "prix > 10000", order: "" } ] },
+  { id: 3, niveau: 2, titre: "Livres récents",
+    texte: "Affichez le titre et l'année des livres publiés à partir de l'an 2000, du plus ancien au plus récent.",
+    solutions: [ { select: "titre, annee", from: "livre", where: "annee >= 2000", order: "annee ASC" },
+                 { select: "titre, annee", from: "livre", where: "annee > 1999",  order: "annee ASC" } ] },
+  { id: 4, niveau: 2, titre: "Adhérents de Douala",
+    texte: "Affichez le nom des adhérents qui habitent à Douala, classés par ordre alphabétique.",
+    solutions: [ { select: "nom", from: "adherent", where: "ville = 'Douala'", order: "nom ASC" } ] },
+  { id: 5, niveau: 3, titre: "Livres et auteurs",
+    texte: "Affichez le titre de chaque livre avec le nom de son auteur.",
+    solutions: [ { select: "titre, nom", from: "livre, auteur", where: "livre.id_auteur = auteur.id_auteur", order: "" } ] },
+  { id: 6, niveau: 3, titre: "Auteurs camerounais",
+    texte: "Affichez le titre des livres écrits par des auteurs du Cameroun.",
+    solutions: [ { select: "titre", from: "livre, auteur", where: "livre.id_auteur = auteur.id_auteur AND pays = 'Cameroun'", order: "" } ] },
+  { id: 7, niveau: 1, titre: "Tous les auteurs",
+    texte: "Affichez le nom et le pays de tous les auteurs.",
+    solutions: [ { select: "nom, pays", from: "auteur", where: "", order: "" } ] },
+  { id: 8, niveau: 2, titre: "Emprunts de l'année",
+    texte: "Affichez l'identifiant du livre et la date des emprunts faits depuis le 1er janvier 2026 (les dates s'écrivent '2026-01-01'), du plus récent au plus ancien.",
+    solutions: [ { select: "id_livre, date_emprunt", from: "emprunt", where: "date_emprunt >= '2026-01-01'", order: "date_emprunt DESC" },
+                 { select: "id_livre, date_emprunt", from: "emprunt", where: "date_emprunt > '2025-12-31'", order: "date_emprunt DESC" } ] },
+  { id: 9, niveau: 3, titre: "Livres de 1990 à 2010",
+    texte: "Affichez le titre et l'année des livres publiés entre 1990 et 2010 (inclus), du plus cher au moins cher.",
+    solutions: [ { select: "titre, annee", from: "livre", where: "annee >= 1990 AND annee <= 2010", order: "prix DESC" },
+                 { select: "titre, annee", from: "livre", where: "annee > 1989 AND annee < 2011", order: "prix DESC" } ] },
+  { id: 10, niveau: 4, titre: "Lecteurs de Bafoussam",
+    texte: "Affichez le titre des livres empruntés par des adhérents qui habitent à Bafoussam.",
+    solutions: [ { select: "titre", from: "livre, emprunt, adherent",
+                   where: "livre.id_livre = emprunt.id_livre AND emprunt.id_adherent = adherent.id_adherent AND ville = 'Bafoussam'", order: "" } ] },
+  { id: 11, niveau: 3, titre: "Auteurs de livres récents",
+    texte: "Affichez le nom de l'auteur et le titre des livres publiés après 2015, classés par nom d'auteur (ordre alphabétique).",
+    solutions: [ { select: "nom, titre", from: "livre, auteur", where: "livre.id_auteur = auteur.id_auteur AND annee > 2015", order: "nom ASC" },
+                 { select: "nom, titre", from: "livre, auteur", where: "livre.id_auteur = auteur.id_auteur AND annee >= 2016", order: "nom ASC" } ] },
+  { id: 12, niveau: 2, titre: "Livres à petit prix",
+    texte: "Affichez le titre et le prix des livres qui coûtent moins de 5 000 FCFA, du moins cher au plus cher.",
+    solutions: [ { select: "titre, prix", from: "livre", where: "prix < 5000", order: "prix ASC" } ] }
+];
+
+// =====================================================================
+//  ANALYSE D'UNE RÉPONSE  (transforme le texte en objets du domaine)
+// =====================================================================
+const OPS = ["<>", "!=", ">=", "<=", "=", "<", ">"];
+const OP_RE = /(<>|!=|>=|<=|=|<|>)/;   // à une même position, les opérateurs longs passent d'abord
+
+function splitList(s) { return s.split(",").map(x => x.trim()).filter(x => x.length); }
+
+// Nettoie une case : espaces, point-virgule final, mot-clé retapé par l'élève (« SELECT titre »)
+function cleanClause(txt, kw) {
+  let t = (txt || "").replace(/\s+/g, " ").trim().replace(/;+\s*$/, "").trim();
+  return t.replace(new RegExp("^" + kw + "\\b\\s*", "i"), "").trim();
+}
+
+// Remplace les textes entre apostrophes par des jetons, pour qu'un « AND » ou un « = »
+// écrit à l'intérieur d'un texte ne soit pas pris pour du SQL.
+function maskLiterals(str) {
+  const lits = [];
+  const masked = str.replace(/'[^']*'|"[^"]*"/g, m => { lits.push(m); return "\u0001" + (lits.length - 1) + "\u0001"; });
+  return { masked, unmask: t => t.replace(/\u0001(\d+)\u0001/g, (_, k) => lits[+k]) };
+}
+
+function parseOperand(t) {
+  t = t.trim();
+  if (/^-?\d+(\.\d+)?$/.test(t)) return { kind: "valeur", type: "nombre", value: parseFloat(t), raw: t };
+  const m = t.match(/^'(.*)'$/) || t.match(/^"(.*)"$/);
+  if (m) return { kind: "valeur", type: "texte", value: m[1], raw: t };
+  if (/^[A-Za-z_][\w]*(\.[A-Za-z_][\w]*)?$/.test(t)) {
+    const parts = t.toLowerCase().split(".");
+    return parts.length === 2 ? { kind: "attribut", table: parts[0], attr: parts[1], raw: t }
+                              : { kind: "attribut", table: null, attr: parts[0], raw: t };
+  }
+  return { kind: "inconnu", raw: t };
+}
+
+// c est une condition déjà « masquée » ; unmask rend les textes d'origine
+function parseCondition(c, unmask = x => x) {
+  const raw = unmask(c).trim();
+  const m = c.match(OP_RE);
+  if (!m || m.index === 0) return { malforme: true, raw };
+  const left = unmask(c.slice(0, m.index)), right = unmask(c.slice(m.index + m[0].length));
+  if (!left.trim() || !right.trim()) return { malforme: true, raw };
+  return { left: parseOperand(left), op: m[0] === "!=" ? "<>" : m[0], right: parseOperand(right), raw };
+}
+
+function splitWhere(txt) {
+  if (!txt) return [];
+  const { masked, unmask } = maskLiterals(txt);
+  // « annee BETWEEN 1990 AND 2010 » devient deux conditions
+  const expanded = masked.replace(/([\w.]+)\s+BETWEEN\s+(\S+)\s+AND\s+(\S+)/gi, "$1 >= $2 AND $1 <= $3");
+  return expanded.split(/\s+AND\s+/i).map(c => parseCondition(c, unmask));
+}
+
+// FROM : « livre », « livre l » ou « livre AS l » -> tables + alias
+function parseFrom(txt) {
+  const tables = [], alias = {};
+  for (const item of splitList(txt)) {
+    const w = item.toLowerCase().split(/\s+/).filter(x => x !== "as");
+    tables.push(w[0]);
+    if (w[1]) alias[w[1]] = w[0];
+  }
+  return { tables, alias };
+}
+
+function parseAnswer(a) {
+  const sel = cleanClause(a.select, "SELECT"), frm = cleanClause(a.from, "FROM");
+  const whr = cleanClause(a.where, "WHERE"), ord = cleanClause(a.order, "ORDER\\s+BY");
+  const { tables, alias } = parseFrom(frm);
+  const deAlias = r => { if (r && r.kind === "attribut" && r.table && alias[r.table]) r.table = alias[r.table]; return r; };
+  const where = splitWhere(whr);
+  where.forEach(c => { if (!c.malforme) { deAlias(c.left); deAlias(c.right); } });
+  return {
+    star: sel === "*",
+    select: sel === "*" ? [] : splitList(sel).map(parseOperand).map(deAlias),
+    from: tables,
+    alias,
+    where,
+    order: splitList(ord).map(o => {
+      const m = o.trim().split(/\s+/);
+      return { ref: deAlias(parseOperand(m[0])), sens: (m[1] || "ASC").toUpperCase(), raw: o.trim() };
+    }),
+    raw: a
+  };
+}
+
+// Éléments SQL que ce prototype ne sait pas encore analyser : on le dit franchement
+// au lieu de donner un diagnostic trompeur (et on ne compte pas l'essai).
+function precheck(a) {
+  const out = [];
+  const sel = cleanClause(a.select, "SELECT"), frm = cleanClause(a.from, "FROM");
+  const whr = maskLiterals(cleanClause(a.where, "WHERE")).masked, ord = cleanClause(a.order, "ORDER\\s+BY");
+  const all = [sel, frm, whr, ord].join(" ");
+  if (/\bFROM\b/i.test(sel) || /\bWHERE\b/i.test(frm) || /\bORDER\s+BY\b/i.test(whr))
+    out.push("Écrivez chaque clause dans sa propre case (SELECT, FROM, WHERE, ORDER BY).");
+  const unsup = [
+    [/\bOR\b/i.test(whr), "OR"], [/\bNOT\b/i.test(whr), "NOT"], [/\bLIKE\b/i.test(whr), "LIKE"],
+    [/\bIN\s*\(/i.test(whr), "IN (…)"], [/\bIS\s+(NOT\s+)?NULL\b/i.test(whr), "IS NULL"], [/[()]/.test(whr) && !/\bIN\s*\(/i.test(whr), "les parenthèses"],
+    [/\bDISTINCT\b/i.test(sel), "DISTINCT"], [/\(/.test(sel), "les fonctions (COUNT, SUM…)"], [/\sAS\s/i.test(" " + sel + " "), "les alias de colonnes (AS)"],
+    [/\bJOIN\b/i.test(frm), "JOIN (écrivez les tables séparées par des virgules et la jointure dans le WHERE)"],
+    [/\b(GROUP\s+BY|HAVING|LIMIT)\b/i.test(all), "GROUP BY / HAVING / LIMIT"]
+  ].filter(x => x[0]).map(x => x[1]);
+  if (unsup.length) out.push(`ASPIRE-Lite ne traite que les requêtes simples (conditions reliées par AND). Non pris en charge ici : ${unsup.join(", ")}.`);
+  return out;
+}
+
+// Trouve à quelle table appartient un attribut, d'après le FROM
+function resolve(ref, from) {
+  if (!ref || ref.kind !== "attribut") return null;
+  if (ref.table) return (from.includes(ref.table) && SCHEMA[ref.table] && ref.attr in SCHEMA[ref.table]) ? ref.table + "." + ref.attr : null;
+  const owners = from.filter(t => SCHEMA[t] && ref.attr in SCHEMA[t]);
+  return owners.length === 1 ? owners[0] + "." + ref.attr : null;
+}
+function typeOf(ref, from) {
+  const r = resolve(ref, from); if (!r) return null;
+  const [t, a] = r.split("."); return SCHEMA[t][a];
+}
+function allAttributes() { const s = new Set(); for (const t in SCHEMA) for (const a in SCHEMA[t]) s.add(a); return s; }
+// Comme resolve, mais si la table manque dans le FROM et que l'attribut n'existe que dans une
+// table du schéma, on la devine : le diagnostic dit alors « il manque la table » plutôt que
+// « il manque la condition ».
+function resolveLoose(ref, from) {
+  const r = resolve(ref, from); if (r || !ref || ref.kind !== "attribut") return r;
+  if (ref.table) return SCHEMA[ref.table] && ref.attr in SCHEMA[ref.table] ? ref.table + "." + ref.attr : null;
+  const owners = Object.keys(SCHEMA).filter(t => ref.attr in SCHEMA[t]);
+  return owners.length === 1 ? owners[0] + "." + ref.attr : null;
+}
+
+// Forme canonique d'une condition : "table.attr op valeur" ou jointure triée
+const FLIP = { "<": ">", ">": "<", "<=": ">=", ">=": "<=", "=": "=", "<>": "<>" };
+function canonCond(c, from) {
+  if (c.malforme) return null;
+  let { left, op, right } = c;
+  if (left.kind === "valeur" && right.kind === "attribut") { [left, right] = [right, left]; op = FLIP[op]; }
+  const l = resolveLoose(left, from);
+  if (right.kind === "attribut" && !allAttributes().has(right.attr)) right = { kind: "valeur", type: "texte", value: right.raw, raw: right.raw };
+  if (right.kind === "attribut") {
+    const r = resolveLoose(right, from);
+    const pair = [l, r].sort();
+    return { jointure: true, attr: pair.join(" = "), op, value: null, key: pair.join("|") };
+  }
+  return { jointure: false, attr: l, op, value: right.kind === "valeur" ? right.value : null, vtype: right.type };
+}
+const sameVal = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+
+// Associe chaque filtre attendu à un filtre de l'élève (même attribut), en préférant
+// d'abord un filtre identique, puis le même opérateur. Gère plusieurs filtres sur le même
+// attribut (ex. annee >= 1990 AND annee <= 2010).
+function matchFilters(s, i) {
+  const want = i.where.map(c => ({ c, k: canonCond(c, i.from) })).filter(x => x.k && !x.k.jointure);
+  const got = s.where.map(c => ({ c, k: canonCond(c, s.from) })).filter(x => x.k && !x.k.jointure && x.k.attr);
+  const pairs = [], freeW = [...want], freeG = [...got];
+  const pass = test => { for (const w of [...freeW]) { const g = freeG.find(g => test(w.k, g.k)); if (g) { pairs.push({ w, g }); freeW.splice(freeW.indexOf(w), 1); freeG.splice(freeG.indexOf(g), 1); } } };
+  pass((w, g) => w.attr === g.attr && w.op === g.op && g.value !== null && sameVal(w.value, g.value));
+  pass((w, g) => w.attr === g.attr && w.op === g.op);
+  pass((w, g) => w.attr === g.attr);
+  return { want, pairs, missing: freeW, extra: freeG };
+}
+
+// =====================================================================
+//  CONTRAINTES
+//  Une contrainte = (condition de pertinence, condition de satisfaction).
+//  check(s, i) renvoie { pertinente: bool, erreurs: [messages précis] }
+// =====================================================================
+
+// ---- Générateur de contraintes SYNTAXIQUES à partir de l'ontologie (étape 6) ----
+function generateSyntacticConstraints(onto) {
+  const out = []; let n = 1;
+  const id = () => "S" + String(n++).padStart(2, "0");
+  const compData = (s, comp) => ({ "SELECT": s.select, "FROM": s.from, "WHERE": s.where, "ORDER BY": s.order })[comp];
+
+  for (const st of onto.structure) {
+    // 1) Cardinalité minimale -> composant obligatoire
+    if (st.min >= 1) {
+      out.push({ id: id(), type: "syntaxique", origine: "générée", clause: st.composant, notion: st.composant,
+        description: `La clause ${st.composant} doit contenir au moins un élément (${st.concept}).`,
+        indice: `Il manque quelque chose dans la clause ${st.composant}.`,
+        check: (s) => {
+          const d = compData(s, st.composant);
+          const vide = st.composant === "SELECT" ? (!s.star && d.length === 0) : d.length === 0;
+          return { pertinente: true, erreurs: vide ? [`La clause ${st.composant} est vide : elle est obligatoire.`] : [] };
+        } });
+    }
+    // 2) Propriétés du concept de ce composant
+    const props = (onto.concepts[st.concept] || {}).proprietes || {};
+    for (const [pname, p] of Object.entries(props)) {
+      const c = makeFromProperty(st, pname, p, id);
+      if (c) out.push(c);
+    }
+  }
+  return out;
+}
+
+function makeFromProperty(st, pname, p, id) {
+  const comp = st.composant;
+  const base = { type: "syntaxique", origine: "générée", clause: comp, notion: comp };
+  // Les références d'attributs utilisées dans un composant
+  const refsOf = (s) => comp === "SELECT" ? s.select
+                       : comp === "ORDER BY" ? s.order.map(o => o.ref)
+                       : [];
+  if (st.concept === "Table" && p.genre === "reference") {
+    return { ...base, id: id(), description: "Chaque table du FROM doit exister dans le schéma de la base.",
+      indice: "Une des tables du FROM n'existe pas.",
+      check: (s) => ({ pertinente: s.from.length > 0, erreurs: s.from.filter(t => !SCHEMA[t]).map(t => `La table « ${t} » n'existe pas. Tables possibles : ${Object.keys(SCHEMA).join(", ")}.`) }) };
+  }
+  if (p.genre === "reference" && p.vers === "schema.attributs") {
+    return { ...base, id: id(), description: `Chaque attribut du ${comp} doit exister dans le schéma.`,
+      indice: `Un attribut du ${comp} n'existe pas.`,
+      check: (s) => {
+        const all = allAttributes();
+        const refs = refsOf(s);
+        return { pertinente: refs.length > 0, erreurs: refs.filter(r => r.kind !== "attribut" || !all.has(r.attr)).map(r => `« ${r.raw} » n'est pas un attribut de la base.`) };
+      } };
+  }
+  if (p.genre === "relation" && p.vers === "FROM") {
+    return { ...base, id: id(), description: `Chaque attribut du ${comp} doit appartenir à une table citée dans le FROM.`,
+      indice: `Un attribut du ${comp} vient d'une table absente du FROM.`,
+      check: (s) => {
+        const all = allAttributes();
+        const refs = refsOf(s).filter(r => r.kind === "attribut" && all.has(r.attr));
+        const errs = refs.filter(r => r.table ? !s.from.includes(r.table) : !s.from.some(t => SCHEMA[t] && r.attr in SCHEMA[t]))
+                         .map(r => `« ${r.raw} » n'appartient à aucune table du FROM (${s.from.join(", ") || "vide"}).`);
+        return { pertinente: refs.length > 0, erreurs: errs };
+      } };
+  }
+  if (st.concept === "Attribut" && p.genre === "non-ambigu") {
+    return { ...base, id: id(), description: "Un attribut présent dans deux tables du FROM doit être préfixé par sa table (ex. livre.id_auteur).",
+      indice: "Un nom d'attribut est ambigu.",
+      check: (s) => {
+        const refs = [...s.select, ...s.order.map(o => o.ref), ...s.where.flatMap(c => c.malforme ? [] : [c.left, c.right])]
+                      .filter(r => r && r.kind === "attribut" && !r.table);
+        const errs = refs.filter(r => s.from.filter(t => SCHEMA[t] && r.attr in SCHEMA[t]).length > 1)
+                         .map(r => `« ${r.raw} » existe dans plusieurs tables du FROM : écrivez table.${r.attr}.`);
+        return { pertinente: refs.length > 0 && s.from.length > 1, erreurs: [...new Set(errs)] };
+      } };
+  }
+  if (st.concept === "Condition" && p.genre === "obligatoire") {
+    return { ...base, id: id(), description: "Chaque condition du WHERE a la forme : attribut opérateur valeur.",
+      indice: "Une condition du WHERE est mal écrite.",
+      check: (s) => ({ pertinente: s.where.length > 0,
+        erreurs: s.where.flatMap(c => {
+          if (c.malforme || c.left.kind === "inconnu" || c.right.kind === "inconnu")
+            return [`La condition « ${c.raw} » n'a pas la forme attribut opérateur valeur (ex. prix > 10000).`];
+          const all = allAttributes();
+          return [c.left, c.right].filter(o => o.kind === "attribut" && !all.has(o.attr))
+            .map(o => `Dans « ${c.raw} », ${o.raw} n'est pas un attribut : si c'est un texte, écrivez-le entre apostrophes ('${o.raw}').`);
+        }) }) };
+  }
+  if (st.concept === "Condition" && p.genre === "enumeration") {
+    return { ...base, id: id(), description: `L'opérateur d'une condition fait partie de : ${p.valeurs.join(" ")}.`,
+      indice: "Un opérateur de comparaison n'est pas valide.",
+      check: (s) => ({ pertinente: s.where.some(c => !c.malforme), erreurs: s.where.filter(c => !c.malforme && !p.valeurs.includes(c.op)).map(c => `Opérateur inconnu dans « ${c.raw} ».`) }) };
+  }
+  if (st.concept === "Condition" && p.genre === "type-compatible") {
+    return { ...base, id: id(), description: "La valeur comparée doit avoir le même type que l'attribut (nombre sans apostrophes, texte entre apostrophes).",
+      indice: "Le type d'une valeur ne correspond pas à son attribut.",
+      check: (s) => {
+        const errs = [];
+        for (const c of s.where) {
+          if (c.malforme) continue;
+          let a = c.left, v = c.right;
+          if (a.kind === "valeur" && v.kind === "attribut") [a, v] = [v, a];
+          if (a.kind !== "attribut" || v.kind !== "valeur") continue;
+          const t = typeOf(a, s.from);
+          if (t && t !== v.type) errs.push(t === "texte"
+            ? `Dans « ${c.raw} », ${a.attr} est un texte : mettez la valeur entre apostrophes, ex. '${v.raw}'.`
+            : `Dans « ${c.raw} », ${a.attr} est un nombre : écrivez la valeur sans apostrophes.`);
+        }
+        return { pertinente: s.where.some(c => !c.malforme), erreurs: errs };
+      } };
+  }
+  if (st.concept === "Tri" && p.genre === "enumeration") {
+    return { ...base, id: id(), description: "Le sens d'un tri est ASC (croissant) ou DESC (décroissant).",
+      indice: "Le sens du tri n'est pas valide.",
+      check: (s) => ({ pertinente: s.order.length > 0, erreurs: s.order.filter(o => !p.valeurs.includes(o.sens)).map(o => `« ${o.raw} » : le sens doit être ASC ou DESC.`) }) };
+  }
+  return null;
+}
+
+// ---- Contraintes SÉMANTIQUES (comparent à la solution idéale, étape 7) ----
+// Dans ASPIRE elles sont apprises à partir de paires de solutions ; ici elles sont écrites à la main.
+const SEMANTIC = [
+  { id: "M01", notion: "FROM", clause: "FROM", description: "Toutes les tables nécessaires sont dans le FROM.",
+    indice: "Il manque une table dans le FROM.",
+    check: (s, i) => ({ pertinente: true, erreurs: i.from.filter(t => !s.from.includes(t)).map(t => `Il faut aussi la table « ${t} » pour répondre à la question.`) }) },
+  { id: "M02", notion: "FROM", clause: "FROM", description: "Le FROM ne contient pas de table inutile.",
+    indice: "Le FROM contient une table en trop.",
+    check: (s, i) => ({ pertinente: s.from.length > 0, erreurs: s.from.filter(t => SCHEMA[t] && !i.from.includes(t)).map(t => `La table « ${t} » n'est pas utile ici.`) }) },
+  { id: "M03", notion: "SELECT", clause: "SELECT", description: "Le SELECT affiche toutes les informations demandées.",
+    indice: "Il manque une information dans le SELECT.",
+    check: (s, i) => {
+      if (s.star) return { pertinente: true, erreurs: [] };
+      const got = s.select.map(r => resolve(r, s.from) || (r.attr ? "?." + r.attr : null));
+      const has = w => got.some(g => g && (g === w || (g.startsWith("?.") && g.slice(2) === w.split(".")[1])));
+      return { pertinente: true, erreurs: i.select.map(r => resolve(r, i.from)).filter(w => !has(w)).map(r => `L'énoncé demande aussi d'afficher « ${r.split(".")[1]} ».`) };
+    } },
+  { id: "M04", notion: "SELECT", clause: "SELECT", description: "Le SELECT n'affiche que ce qui est demandé.",
+    indice: "Le SELECT affiche trop de choses.",
+    check: (s, i) => {
+      if (s.star) return { pertinente: true, erreurs: ["SELECT * affiche toutes les colonnes : choisissez seulement celles demandées."] };
+      const want = i.select.map(r => resolve(r, i.from));
+      return { pertinente: s.select.length > 0, erreurs: s.select.filter(r => { const x = resolve(r, s.from); return x && !want.includes(x); }).map(r => `« ${r.raw} » n'est pas demandé par l'énoncé.`) };
+    } },
+  { id: "M05", notion: "Jointure", clause: "WHERE", description: "Si plusieurs tables sont utilisées, le WHERE contient la condition de jointure qui les relie.",
+    indice: "Les tables ne sont pas reliées entre elles.",
+    check: (s, i) => {
+      const ij = i.where.map(c => canonCond(c, i.from)).filter(c => c && c.jointure);
+      const sj = s.where.map(c => canonCond(c, s.from)).filter(c => c && c.jointure).map(c => c.key);
+      return { pertinente: ij.length > 0, erreurs: ij.filter(c => !sj.includes(c.key)).map(c => `Reliez les tables avec la jointure ${c.attr.replace(" = ", " = ")}.`) };
+    } },
+  { id: "M06", notion: "WHERE", clause: "WHERE", description: "Chaque filtre demandé par l'énoncé porte sur le bon attribut.",
+    indice: "Il manque une condition de filtre dans le WHERE.",
+    check: (s, i) => {
+      const m = matchFilters(s, i);
+      return { pertinente: m.want.length > 0, erreurs: m.missing.map(w => `L'énoncé impose ${m.want.filter(x => x.k.attr === w.k.attr).length > 1 ? "une autre" : "une"} condition sur « ${w.k.attr.split(".")[1]} ».`) };
+    } },
+  { id: "M07", notion: "WHERE", clause: "WHERE", description: "Le filtre utilise le bon opérateur de comparaison.",
+    indice: "Un opérateur de comparaison ne correspond pas à l'énoncé.",
+    check: (s, i) => {
+      const m = matchFilters(s, i);
+      return { pertinente: m.want.length > 0, erreurs: m.pairs.filter(p => p.w.k.op !== p.g.k.op).map(p => `Relisez l'énoncé : l'opérateur « ${p.g.k.op} » sur ${p.g.k.attr.split(".")[1]} ne donne pas les bonnes lignes.`) };
+    } },
+  { id: "M08", notion: "WHERE", clause: "WHERE", description: "Le filtre compare à la bonne valeur.",
+    indice: "Une valeur de comparaison est incorrecte.",
+    check: (s, i) => {
+      const m = matchFilters(s, i);
+      return { pertinente: m.want.length > 0, erreurs: m.pairs.filter(p => p.w.k.op === p.g.k.op && p.g.k.value !== null && !sameVal(p.w.k.value, p.g.k.value)).map(p => `La valeur comparée à ${p.g.k.attr.split(".")[1]} n'est pas celle de l'énoncé.`) };
+    } },
+  { id: "M09", notion: "WHERE", clause: "WHERE", description: "Le WHERE ne contient pas de condition inutile.",
+    indice: "Le WHERE contient une condition en trop.",
+    check: (s, i) => {
+      const m = matchFilters(s, i);
+      const ij = i.where.map(c => canonCond(c, i.from)).filter(c => c && c.jointure).map(c => c.key);
+      const extraJoins = s.where.filter(c => { const k = canonCond(c, s.from); return k && k.jointure && !ij.includes(k.key); });
+      return { pertinente: s.where.length > 0, erreurs: [...m.extra.map(x => x.c), ...extraJoins].map(c => `La condition « ${c.raw} » n'est pas demandée.`) };
+    } },
+  { id: "M10", notion: "ORDER BY", clause: "ORDER BY", description: "Le résultat est trié quand l'énoncé le demande, sur le bon attribut.",
+    indice: "Le tri du résultat ne correspond pas à l'énoncé.",
+    check: (s, i) => {
+      const want = i.order.map(o => resolve(o.ref, i.from)), got = s.order.map(o => resolve(o.ref, s.from));
+      const errs = [];
+      want.filter(w => !got.includes(w)).forEach(w => errs.push(`L'énoncé demande de trier par « ${w.split(".")[1]} ».`));
+      got.filter(g => g && !want.includes(g)).forEach(g => errs.push(`Le tri par « ${g.split(".")[1]} » n'est pas demandé.`));
+      return { pertinente: want.length > 0 || got.length > 0, erreurs: errs };
+    } },
+  { id: "M11", notion: "ORDER BY", clause: "ORDER BY", description: "Le sens du tri (croissant ou décroissant) est le bon.",
+    indice: "Le sens du tri est inversé.",
+    check: (s, i) => {
+      const errs = [];
+      for (const o of s.order) {
+        const w = i.order.find(x => resolve(x.ref, i.from) === resolve(o.ref, s.from));
+        if (w && w.sens !== o.sens) errs.push(`Le tri par ${o.ref.attr} doit être ${w.sens === "ASC" ? "croissant (ASC)" : "décroissant (DESC)"}.`);
+      }
+      return { pertinente: i.order.length > 0, erreurs: errs };
+    } }
+].map(c => ({ ...c, type: "sémantique", origine: "écrite" }));
+
+let SYNTACTIC = generateSyntacticConstraints(ONTOLOGY);
+function allConstraints() { return [...SYNTACTIC, ...SEMANTIC]; }
+
+// =====================================================================
+//  DIAGNOSTIC  (≈ module de diagnostic d'ASPIRE-Tutor)
+// =====================================================================
+function diagnose(answer, problem) {
+  const s = parseAnswer(answer);
+  // Syntaxe : ne dépend pas de la solution idéale
+  const syn = SYNTACTIC.map(c => ({ c, r: c.check(s) }));
+  // Sémantique : on compare à chaque solution idéale et on garde la plus proche
+  let best = null;
+  for (const sol of problem.solutions) {
+    const i = parseAnswer(sol);
+    const sem = SEMANTIC.map(c => ({ c, r: c.check(s, i) }));
+    const nv = sem.filter(x => x.r.erreurs.length).length;
+    if (!best || nv < best.nv) best = { sem, nv, sol };
+  }
+  const results = [...syn, ...best.sem];
+  const violated = results.filter(x => x.r.pertinente && x.r.erreurs.length);
+  const satisfied = results.filter(x => x.r.pertinente && !x.r.erreurs.length);
+  return { correct: violated.length === 0, violated, satisfied, closest: best.sol, parsed: s };
+}
+
+// =====================================================================
+//  MODÈLE DE L'ÉTUDIANT  (overlay sur les contraintes)
+// =====================================================================
+const NOTIONS = ["SELECT", "FROM", "WHERE", "Jointure", "ORDER BY"];
+let MODEL = loadModel();
+function emptyModel() { return { contraintes: {}, problemes: {}, tentatives: 0 }; }
+function loadModel() { try { return JSON.parse(localStorage.getItem("aspire-lite-model")) || emptyModel(); } catch (e) { return emptyModel(); } }
+function saveModel() { try { localStorage.setItem("aspire-lite-model", JSON.stringify(MODEL)); } catch (e) {} }
+function updateModel(problem, d) {
+  MODEL.tentatives++;
+  const rec = (id, ok) => { const m = MODEL.contraintes[id] || (MODEL.contraintes[id] = { pertinente: 0, respectee: 0, violee: 0 }); m.pertinente++; ok ? m.respectee++ : m.violee++; };
+  d.satisfied.forEach(x => rec(x.c.id, true));
+  d.violated.forEach(x => rec(x.c.id, false));
+  const p = MODEL.problemes[problem.id] || (MODEL.problemes[problem.id] = { essais: 0, resolu: false });
+  p.essais++; if (d.correct) p.resolu = true;
+  saveModel();
+}
+function masteryByNotion() {
+  const res = {};
+  for (const n of NOTIONS) {
+    let rel = 0, ok = 0;
+    for (const c of allConstraints().filter(c => c.notion === n)) { const m = MODEL.contraintes[c.id]; if (m) { rel += m.pertinente; ok += m.respectee; } }
+    res[n] = rel ? ok / rel : null;
+  }
+  return res;
+}
+
+// =====================================================================
+//  MODULE PÉDAGOGIQUE  (feedback gradué + choix du problème)
+// =====================================================================
+const esc = t => String(t).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+const LEVEL_NAMES = { 1: "Vérification rapide", 2: "Signal d'erreur", 3: "Indice", 4: "Indice détaillé", 5: "Toutes les erreurs", 6: "Solution complète" };
+
+function buildFeedback(d, level, problem) {
+  if (d.correct) return { kind: "ok", level, html: `<b>Bravo, votre requête est correcte !</b> Toutes les contraintes pertinentes sont respectées (${d.satisfied.length}).` };
+  const first = d.violated[0];
+  const clauses = [...new Set(d.violated.map(x => x.c.clause))];
+  switch (level) {
+    case 1: return { kind: "bad", level, html: "Ce n'est pas encore correct. Essayez encore." };
+    case 2: return { kind: "bad", level, clauses, html: `Il y a une erreur dans : <b>${clauses.join(", ")}</b>.` };
+    case 3: return { kind: "bad", level, clauses, html: `<b>Indice :</b> ${esc(first.c.indice)}` };
+    case 4: return { kind: "bad", level, clauses, html: `<b>Indice détaillé :</b> ${esc(first.r.erreurs[0])}` };
+    case 5: return { kind: "bad", level, clauses, html: `<b>${d.violated.length} contrainte(s) violée(s) :</b><ul>${d.violated.flatMap(x => x.r.erreurs).map(e => `<li>${esc(e)}</li>`).join("")}</ul>` };
+    case 6: { const s = problem.solutions[0];
+      return { kind: "info", level, clauses, html: `<b>Une solution correcte :</b><br><code>SELECT ${esc(s.select)}<br>FROM ${esc(s.from)}${s.where ? "<br>WHERE " + esc(s.where) : ""}${s.order ? "<br>ORDER BY " + esc(s.order) : ""}</code>` }; }
+  }
+}
+
+function systemChoiceProblem(currentId) {
+  // Choisit le problème non résolu qui travaille le plus les notions faibles de l'étudiant.
+  const m = masteryByNotion();
+  const weak = n => m[n] === null ? 0.5 : 1 - m[n];
+  const notionsOf = p => { const s = parseAnswer(p.solutions[0]); const ns = ["SELECT", "FROM"];
+    if (s.where.length) ns.push("WHERE"); if (s.from.length > 1) ns.push("Jointure"); if (s.order.length) ns.push("ORDER BY"); return ns; };
+  const candidates = PROBLEMS.filter(p => !(MODEL.problemes[p.id] || {}).resolu && p.id !== currentId);
+  if (!candidates.length) return { problem: null, why: "Tous les problèmes sont résolus. Bravo !" };
+  const maxLevel = Math.min(...candidates.map(p => p.niveau)) + 1;
+  let best = null;
+  for (const p of candidates.filter(p => p.niveau <= maxLevel)) {
+    const score = notionsOf(p).reduce((a, n) => a + weak(n), 0) / notionsOf(p).length;
+    if (!best || score > best.score) best = { p, score, ns: notionsOf(p) };
+  }
+  const weakest = best.ns.filter(n => m[n] !== null).sort((a, b) => m[a] - m[b])[0];
+  return { problem: best.p, why: weakest ? `Choisi pour retravailler la notion « ${weakest} » (${Math.round(m[weakest] * 100)} % de contraintes respectées).` : "Choisi pour découvrir de nouvelles notions, au niveau suivant." };
+}
+</script>
+
+<script>
+/* =====================================================================
+   INTERFACE (≈ module d'interface et gestionnaire de session)
+   ===================================================================== */
+let current = PROBLEMS[0];
+let attemptsHere = 0;
+const $ = id => document.getElementById(id);
+const FIELDS = { "SELECT": "in-select", "FROM": "in-from", "WHERE": "in-where", "ORDER BY": "in-order" };
+
+function showTab(t) {
+  for (const x of ["tutor", "author", "teacher"]) { $("view-" + x).classList.toggle("hidden", x !== t); $("tab-" + x).classList.toggle("active", x === t); }
+  if (t === "author") renderAuthor();
+  if (t === "teacher") renderTeacher();
+}
+
+function renderSchema() {
+  $("schema-box").innerHTML = Object.entries(SCHEMA).map(([t, cols]) => `<b>${t.toUpperCase()}</b>(${Object.keys(cols).join(", ")})`).join("<br>");
+}
+
+function loadProblem(p) {
+  current = p; attemptsHere = 0;
+  $("p-title").textContent = `Problème ${p.id} — ${p.titre}`;
+  $("p-level").textContent = "Niveau " + p.niveau;
+  $("p-text").textContent = p.texte;
+  clearInputs();
+  renderProblemList();
+}
+
+function clearInputs() {
+  for (const f of Object.values(FIELDS)) { $(f).value = ""; $(f).classList.remove("err", "good"); }
+  $("feedback").className = "feedback";
+}
+
+function renderProblemList() {
+  $("problem-list").innerHTML = PROBLEMS.map(p => {
+    const st = MODEL.problemes[p.id] || {};
+    const label = st.resolu ? `<span class="st done">résolu</span>` : st.essais ? `<span class="st">${st.essais} essai(s)</span>` : `<span class="st">niveau ${p.niveau}</span>`;
+    return `<li class="${p.id === current.id ? "current" : ""}" onclick="pick(${p.id})"><span>${p.id}. ${p.titre}</span>${label}</li>`;
+  }).join("");
+}
+function pick(id) { $("choice-why").textContent = ""; loadProblem(PROBLEMS.find(p => p.id === id)); }
+function nextProblem() { $("choice-why").textContent = ""; loadProblem(PROBLEMS[(PROBLEMS.indexOf(current) + 1) % PROBLEMS.length]); }
+function systemChoice() {
+  const r = systemChoiceProblem(current.id);
+  if (r.problem) loadProblem(r.problem);
+  $("choice-why").textContent = r.why;
+}
+
+function renderStudentModel() {
+  const m = masteryByNotion();
+  $("student-model").innerHTML = NOTIONS.map(n => {
+    const v = m[n]; const pct = v === null ? 0 : Math.round(v * 100);
+    return `<div class="concept-row"><span>${n}</span><div class="bar"><span style="width:${pct}%;background:${v === null ? "#c9d1de" : pct >= 75 ? "var(--ok)" : pct >= 40 ? "var(--warn)" : "var(--bad)"}"></span></div><span class="pct">${v === null ? "—" : pct + " %"}</span></div>`;
+  }).join("") + `<div class="small" style="margin-top:8px">${MODEL.tentatives} soumission(s) au total.</div>`;
+}
+
+function submitAnswer() {
+  const answer = { select: $("in-select").value, from: $("in-from").value, where: $("in-where").value, order: $("in-order").value };
+  const pre = precheck(answer);
+  if (pre.length) {   // requête hors du périmètre du prototype : on l'explique, sans compter l'essai
+    for (const f of Object.values(FIELDS)) $(f).classList.remove("err", "good");
+    $("feedback").className = "feedback show info";
+    $("feedback").innerHTML = `<div class="lvl">Hors du périmètre du tuteur</div>${pre.map(esc).join("<br>")}`;
+    return null;
+  }
+  const d = diagnose(answer, current);
+  attemptsHere++;
+  updateModel(current, d);
+  const chosen = $("fb-level").value;
+  const level = chosen === "auto" ? Math.min(attemptsHere, 5) : parseInt(chosen, 10);
+  const fb = buildFeedback(d, level, current);
+  for (const [cl, f] of Object.entries(FIELDS)) {
+    $(f).classList.remove("err", "good");
+    if (d.correct) $(f).classList.add("good");
+    else if (level >= 2 && fb.clauses && fb.clauses.includes(cl)) $(f).classList.add("err");
+  }
+  $("feedback").className = "feedback show " + fb.kind;
+  $("feedback").innerHTML = `<div class="lvl">Niveau d'aide ${level} — ${LEVEL_NAMES[level]}</div>${fb.html}`;
+  renderStudentModel(); renderProblemList();
+  return d;
+}
+
+function resetModel() { MODEL = emptyModel(); saveModel(); renderStudentModel(); renderProblemList(); $("choice-why").textContent = ""; }
+
+/* ---------------- Espace auteur ---------------- */
+function renderAuthor() {
+  const c = ONTOLOGY.concepts;
+  const lines = ["Requête"];
+  ONTOLOGY.structure.forEach((s, k) => lines.push(`${k < ONTOLOGY.structure.length - 1 ? "├──" : "└──"} ${s.composant.padEnd(9)} contient des « ${s.concept} »  [${s.min}..${s.max}]`));
+  lines.push("", "Élément");
+  const kids = Object.entries(c).filter(([, v]) => v.parent === "Élément");
+  kids.forEach(([name, v], k) => {
+    const last = k === kids.length - 1;
+    lines.push(`${last ? "└──" : "├──"} ${name}`);
+    for (const [pn, p] of Object.entries(v.proprietes || {})) lines.push(`${last ? "    " : "│   "}    • ${pn} : ${describeProp(p)}`);
+    Object.entries(c).filter(([, w]) => w.parent === name).forEach(([sub]) => lines.push(`${last ? "    " : "│   "}└── ${sub}  (sorte de ${name})`));
+  });
+  $("onto-tree").textContent = lines.join("\n");
+
+  $("struct-table").innerHTML = `<tr><th>Composant</th><th>Concept attendu</th><th>Nombre</th></tr>` +
+    ONTOLOGY.structure.map(s => `<tr><td class="mono">${s.composant}</td><td>${s.concept}</td><td>${s.min === 0 ? "facultatif" : "au moins 1"}${s.max === "n" ? ", plusieurs possibles" : ""}</td></tr>`).join("");
+
+  $("problems-table").innerHTML = `<tr><th>#</th><th>Énoncé</th><th>Solution(s) idéale(s)</th></tr>` +
+    PROBLEMS.map(p => `<tr><td>${p.id}</td><td>${p.texte}</td><td class="mono">${p.solutions.map(s => `SELECT ${s.select} FROM ${s.from}${s.where ? " WHERE " + s.where : ""}${s.order ? " ORDER BY " + s.order : ""}`).join("<br><i class='small'>ou</i><br>")}</td></tr>`).join("");
+
+  renderConstraints();
+}
+function describeProp(p) {
+  return ({ reference: `doit exister dans le ${p.vers === "schema.tables" ? "schéma (tables)" : "schéma (attributs)"}`,
+            relation: p.sens, "non-ambigu": "ne doit pas être ambigu", obligatoire: `doit avoir : ${(p.parties || []).join(", ")}`,
+            enumeration: `une valeur parmi { ${(p.valeurs || []).join(", ")} }`, "type-compatible": "valeur du même type que l'attribut" })[p.genre] || p.genre;
+}
+function renderConstraints() {
+  $("constraints-table").innerHTML = `<tr><th>Id</th><th>Type</th><th>Origine</th><th>Clause</th><th>Ce que vérifie la contrainte</th><th>Indice donné</th></tr>` +
+    allConstraints().map(c => `<tr><td class="mono">${c.id}</td><td><span class="tag ${c.type === "syntaxique" ? "syn" : "sem"}">${c.type}</span></td><td><span class="tag ${c.origine === "générée" ? "gen" : "hand"}">${c.origine === "générée" ? "générée (ontologie)" : "écrite (auteur)"}</span></td><td class="mono">${c.clause}</td><td>${c.description}</td><td>${c.indice}</td></tr>`).join("");
+}
+function regenerate() {
+  SYNTACTIC = generateSyntacticConstraints(ONTOLOGY);
+  renderConstraints();
+  $("gen-msg").textContent = `${SYNTACTIC.length} contraintes syntaxiques générées à partir de ${Object.keys(ONTOLOGY.concepts).length} concepts et ${ONTOLOGY.structure.length} composants.`;
+}
+
+/* ---------------- Espace enseignant ---------------- */
+function renderTeacher() {
+  const solved = Object.values(MODEL.problemes).filter(p => p.resolu).length;
+  const m = masteryByNotion();
+  const weakest = NOTIONS.filter(n => m[n] !== null).sort((a, b) => m[a] - m[b])[0];
+  $("kpis").innerHTML = `<div><b>${MODEL.tentatives}</b>soumissions</div><div><b>${solved} / ${PROBLEMS.length}</b>problèmes résolus</div><div><b>${weakest || "—"}</b>notion la plus fragile</div>`;
+  const rows = allConstraints().map(c => ({ c, m: MODEL.contraintes[c.id] })).filter(x => x.m && x.m.violee).sort((a, b) => b.m.violee - a.m.violee);
+  $("viol-table").innerHTML = `<tr><th>Id</th><th>Contrainte</th><th>Violée</th><th>Respectée</th></tr>` +
+    (rows.length ? rows.map(x => `<tr><td class="mono">${x.c.id}</td><td>${x.c.description}</td><td>${x.m.violee}</td><td>${x.m.respectee}</td></tr>`).join("") : `<tr><td colspan="4" class="small">Aucune contrainte violée pour l'instant.</td></tr>`);
+}
+
+/* ---------------- Démarrage ---------------- */
+renderSchema(); loadProblem(PROBLEMS[0]); renderStudentModel();
+// Entrée dans une case = Soumettre
+Object.values(FIELDS).forEach(f => $(f).addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); submitAnswer(); } }));
+
+// Mode démonstration : index.html#demo=... préremplit une réponse (utilisé pour les captures d'écran)
+(function demo() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (!h.has("p")) return;
+  if (h.get("reset") === "1") resetModel();
+  if (h.get("warm") === "1") { // simule une courte séance pour remplir le modèle étudiant
+    const seance = [[1, { select: "titre", from: "livre", where: "", order: "" }],
+      [2, { select: "titre", from: "livre", where: "prix < 10000", order: "" }], [2, { select: "titre, prix", from: "livre", where: "prix > 10000", order: "" }],
+      [3, { select: "titre, annee", from: "livre", where: "annee >= 2000", order: "annee DESC" }], [3, { select: "titre, annee", from: "livre", where: "annee >= 2000", order: "annee" }],
+      [5, { select: "titre, nom", from: "livre, auteur", where: "", order: "" }], [5, { select: "titre, nom", from: "livre, auteur", where: "id_auteur = id_auteur", order: "" }]];
+    for (const [pid, a] of seance) { const pr = PROBLEMS.find(p => p.id === pid); updateModel(pr, diagnose(a, pr)); }
+    renderStudentModel(); renderProblemList();
+  }
+  loadProblem(PROBLEMS.find(p => p.id === +h.get("p")) || PROBLEMS[0]);
+  $("in-select").value = h.get("s") || ""; $("in-from").value = h.get("f") || "";
+  $("in-where").value = h.get("w") || ""; $("in-order").value = h.get("o") || "";
+  if (h.get("lvl")) $("fb-level").value = h.get("lvl");
+  if (h.get("go") === "1") submitAnswer();
+  if (h.get("tab")) showTab(h.get("tab"));
+})();
+</script>
+</body>
+</html>

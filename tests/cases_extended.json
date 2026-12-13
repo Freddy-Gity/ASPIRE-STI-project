@@ -1,0 +1,492 @@
+[
+ [
+  13,
+  {
+   "select": "pays",
+   "from": "auteur"
+  },
+  false,
+  "doublons non éliminés"
+ ],
+ [
+  13,
+  {
+   "select": "DISTINCT pays",
+   "from": "auteur"
+  },
+  true,
+  "DISTINCT"
+ ],
+ [
+  13,
+  {
+   "select": "pays",
+   "from": "auteur",
+   "group": "pays"
+  },
+  false,
+  "GROUP BY au lieu de DISTINCT (autre stratégie non prévue)"
+ ],
+ [
+  14,
+  {
+   "select": "nom",
+   "from": "adherent",
+   "where": "ville IN ('Yaoundé','Douala')",
+   "order": "nom"
+  },
+  true,
+  "IN, ordre des valeurs"
+ ],
+ [
+  14,
+  {
+   "select": "nom",
+   "from": "adherent",
+   "where": "ville = 'Yaoundé' OR ville = 'douala'",
+   "order": "nom"
+  },
+  true,
+  "OR, casse"
+ ],
+ [
+  14,
+  {
+   "select": "nom",
+   "from": "adherent",
+   "where": "ville = 'Douala' AND ville = 'Yaoundé'",
+   "order": "nom"
+  },
+  false,
+  "AND au lieu de OR"
+ ],
+ [
+  14,
+  {
+   "select": "nom",
+   "from": "adherent",
+   "where": "ville IN ('Douala')",
+   "order": "nom"
+  },
+  false,
+  "une seule ville"
+ ],
+ [
+  15,
+  {
+   "select": "titre",
+   "from": "livre",
+   "where": "titre LIKE 'Les %'"
+  },
+  true,
+  "LIKE"
+ ],
+ [
+  15,
+  {
+   "select": "titre",
+   "from": "livre",
+   "where": "titre = 'Les %'"
+  },
+  false,
+  "= au lieu de LIKE"
+ ],
+ [
+  15,
+  {
+   "select": "titre",
+   "from": "livre",
+   "where": "titre LIKE Les%"
+  },
+  false,
+  "motif sans apostrophes"
+ ],
+ [
+  16,
+  {
+   "select": "l.titre, l.annee",
+   "from": "livre l INNER JOIN auteur a ON a.id_auteur = l.id_auteur",
+   "where": "a.nom = 'Léonora Miano'",
+   "order": "l.annee DESC"
+  },
+  true,
+  "INNER JOIN alias"
+ ],
+ [
+  16,
+  {
+   "select": "titre, annee",
+   "from": "livre JOIN auteur",
+   "where": "nom = 'Léonora Miano'",
+   "order": "annee DESC"
+  },
+  false,
+  "JOIN sans ON"
+ ],
+ [
+  16,
+  {
+   "select": "titre, annee",
+   "from": "livre JOIN auteur ON livre.id_auteur = auteur.id_auteur",
+   "where": "nom = 'Léonora Miano'",
+   "order": "annee"
+  },
+  false,
+  "sens du tri"
+ ],
+ [
+  17,
+  {
+   "select": "COUNT(*)",
+   "from": "livre"
+  },
+  true,
+  "COUNT(*)"
+ ],
+ [
+  17,
+  {
+   "select": "COUNT(titre)",
+   "from": "livre"
+  },
+  true,
+  "COUNT(colonne) généralisé"
+ ],
+ [
+  17,
+  {
+   "select": "SUM(id_livre)",
+   "from": "livre"
+  },
+  false,
+  "SUM au lieu de COUNT"
+ ],
+ [
+  17,
+  {
+   "select": "COUNT(*) AS nombre",
+   "from": "livre"
+  },
+  true,
+  "alias de colonne"
+ ],
+ [
+  18,
+  {
+   "select": "MAX(prix), MIN(prix), AVG(prix)",
+   "from": "livre"
+  },
+  true,
+  "ordre des colonnes"
+ ],
+ [
+  18,
+  {
+   "select": "MIN(prix), MAX(prix), SUM(prix)",
+   "from": "livre"
+  },
+  false,
+  "SUM au lieu de AVG"
+ ],
+ [
+  18,
+  {
+   "select": "MIN(titre), MAX(prix), AVG(titre)",
+   "from": "livre"
+  },
+  false,
+  "AVG sur texte"
+ ],
+ [
+  19,
+  {
+   "select": "pays, COUNT(*)",
+   "from": "auteur",
+   "group": "pays",
+   "order": "pays"
+  },
+  true,
+  "GROUP BY"
+ ],
+ [
+  19,
+  {
+   "select": "pays, COUNT(*)",
+   "from": "auteur",
+   "order": "pays"
+  },
+  false,
+  "GROUP BY oublié"
+ ],
+ [
+  19,
+  {
+   "select": "pays, nom, COUNT(*)",
+   "from": "auteur",
+   "group": "pays",
+   "order": "pays"
+  },
+  false,
+  "attribut non regroupé"
+ ],
+ [
+  19,
+  {
+   "select": "pays, COUNT(*) AS n",
+   "from": "auteur",
+   "group": "1",
+   "order": "1"
+  },
+  true,
+  "positions"
+ ],
+ [
+  20,
+  {
+   "select": "auteur.nom, AVG(livre.prix)",
+   "from": "auteur JOIN livre ON auteur.id_auteur = livre.id_auteur",
+   "group": "auteur.nom"
+  },
+  true,
+  "JOIN inversé"
+ ],
+ [
+  20,
+  {
+   "select": "nom, AVG(prix)",
+   "from": "livre, auteur",
+   "group": "nom"
+  },
+  false,
+  "jointure oubliée"
+ ],
+ [
+  21,
+  {
+   "select": "nom, COUNT(*)",
+   "from": "livre, auteur",
+   "where": "livre.id_auteur = auteur.id_auteur",
+   "group": "nom",
+   "having": "COUNT(*) >= 3"
+  },
+  true,
+  "HAVING"
+ ],
+ [
+  21,
+  {
+   "select": "nom, COUNT(*)",
+   "from": "livre, auteur",
+   "where": "livre.id_auteur = auteur.id_auteur AND COUNT(*) >= 3",
+   "group": "nom"
+  },
+  false,
+  "agrégat dans le WHERE"
+ ],
+ [
+  21,
+  {
+   "select": "nom, COUNT(*)",
+   "from": "livre, auteur",
+   "where": "livre.id_auteur = auteur.id_auteur",
+   "group": "nom",
+   "having": "COUNT(*) > 3"
+  },
+  false,
+  "mauvaise borne HAVING"
+ ],
+ [
+  22,
+  {
+   "select": "titre",
+   "from": "livre",
+   "where": "id_livre IN (SELECT id_livre FROM emprunt)"
+  },
+  true,
+  "IN sous-requête"
+ ],
+ [
+  22,
+  {
+   "select": "DISTINCT titre",
+   "from": "livre JOIN emprunt ON livre.id_livre = emprunt.id_livre"
+  },
+  true,
+  "autre stratégie (jointure)"
+ ],
+ [
+  22,
+  {
+   "select": "titre",
+   "from": "livre",
+   "where": "id_livre IN (SELECT id_adherent FROM emprunt)"
+  },
+  false,
+  "mauvaise colonne dans la sous-requête"
+ ],
+ [
+  22,
+  {
+   "select": "titre",
+   "from": "livre",
+   "where": "id_livre IN (SELECT * FROM emprunt)"
+  },
+  false,
+  "sous-requête à plusieurs colonnes"
+ ],
+ [
+  23,
+  {
+   "select": "titre, prix",
+   "from": "livre",
+   "where": "prix > (SELECT AVG(prix) FROM livre)",
+   "order": "prix DESC"
+  },
+  true,
+  "sous-requête scalaire"
+ ],
+ [
+  23,
+  {
+   "select": "titre, prix",
+   "from": "livre",
+   "where": "prix > AVG(prix)",
+   "order": "prix DESC"
+  },
+  false,
+  "AVG dans le WHERE"
+ ],
+ [
+  23,
+  {
+   "select": "titre, prix",
+   "from": "livre",
+   "where": "prix > (SELECT MAX(prix) FROM livre)",
+   "order": "prix DESC"
+  },
+  false,
+  "MAX au lieu de AVG dans la sous-requête"
+ ],
+ [
+  24,
+  {
+   "select": "nom",
+   "from": "adherent",
+   "where": "NOT id_adherent IN (SELECT id_adherent FROM emprunt)"
+  },
+  true,
+  "NOT ... IN"
+ ],
+ [
+  24,
+  {
+   "select": "nom",
+   "from": "adherent a",
+   "where": "NOT EXISTS (SELECT * FROM emprunt e WHERE e.id_adherent = a.id_adherent)"
+  },
+  true,
+  "NOT EXISTS alias"
+ ],
+ [
+  24,
+  {
+   "select": "nom",
+   "from": "adherent",
+   "where": "id_adherent IN (SELECT id_adherent FROM emprunt)"
+  },
+  false,
+  "IN au lieu de NOT IN"
+ ],
+ [
+  25,
+  {
+   "select": "titre, prix",
+   "from": "livre",
+   "order": "prix DESC LIMIT 3"
+  },
+  true,
+  "LIMIT"
+ ],
+ [
+  25,
+  {
+   "select": "titre, prix",
+   "from": "livre",
+   "order": "prix DESC"
+  },
+  false,
+  "LIMIT oublié"
+ ],
+ [
+  25,
+  {
+   "select": "titre, prix",
+   "from": "livre",
+   "order": "prix LIMIT 3"
+  },
+  false,
+  "les moins chers"
+ ],
+ [
+  2,
+  {
+   "select": "titre, prix",
+   "from": "livre",
+   "where": "prix >= 10001"
+  },
+  true,
+  "borne entière équivalente (apprise)"
+ ],
+ [
+  2,
+  {
+   "select": "titre, prix",
+   "from": "livre",
+   "where": "NOT prix <= 10000"
+  },
+  true,
+  "NOT poussé"
+ ],
+ [
+  2,
+  {
+   "select": "titre prix",
+   "from": "livre",
+   "where": "prix > 10000"
+  },
+  false,
+  "virgule oubliée"
+ ],
+ [
+  9,
+  {
+   "select": "titre, annee",
+   "from": "livre",
+   "where": "annee BETWEEN 1990 AND 2010",
+   "order": "3"
+  },
+  false,
+  "ORDER BY position hors limites"
+ ],
+ [
+  1,
+  {
+   "select": "titre",
+   "from": "livre",
+   "where": "",
+   "order": "titre DECROISSANT"
+  },
+  false,
+  "sens inventé"
+ ],
+ [
+  6,
+  {
+   "select": "titre",
+   "from": "livre",
+   "where": "id_auteur IN (SELECT id_auteur FROM auteur WHERE pays = 'Cameroun')"
+  },
+  false,
+  "sous-requête non prévue pour P6"
+ ]
+]
