@@ -455,8 +455,9 @@ class Engine:
 
             def fn(q, sc):
                 o = q.get("order") or []
-                return bool(o), [f"« {x['raw']} » : le sens doit être ASC ou DESC." for x in o if x["dir"] not in vals]
-            return mk("Le sens d'un tri est ASC (croissant) ou DESC (décroissant).", "Le sens du tri n'est pas valide.", over_blocks(fn))
+                return bool(o), [f"« {x['raw']} » : le sens doit être {' ou '.join(vals)}." for x in o if x["dir"] not in vals]
+            noms = {"ASC": "ASC (croissant)", "DESC": "DESC (décroissant)"}
+            return mk(f"Le sens d'un tri est {' ou '.join(noms.get(v, v) for v in vals)}.", "Le sens du tri n'est pas valide.", over_blocks(fn))
 
         if concept == "Groupement" and genre == "dependance-groupement":
             def fn(q, sc):
